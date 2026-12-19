@@ -762,3 +762,50 @@ test('optional Turnstile gates email and purchase requests but exempts Passkey l
     ).toBe(true)
   }
 })
+
+test('Stapleport keeps the bridge key private and switching the crypto provider is opt-in', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await login(page, 'admin@example.com')
+  await page.goto('/admin')
+  await openAdminPage(page, '支付与服务')
+  const card = page
+    .locator('.ant-card')
+    .filter({ has: page.getByRole('heading', { name: 'Stapleport Collect' }) })
+  await card.getByRole('button').click()
+  const dialog = page.getByRole('dialog', { name: '配置 Stapleport Collect' })
+  await dialog.getByLabel('自建网关根地址').fill('https://pay.example.org')
+  await dialog.getByLabel('商户 PID').fill('2001')
+  await dialog.getByLabel('每 USDT 对应人民币分').fill('720')
+  await dialog.getByLabel('EPay Key').fill('x'.repeat(32))
+  await dialog.getByRole('button', { name: '加密保存配置' }).click()
+  await expect(dialog).toBeHidden()
+  await card.getByRole('button').click()
+  await expect(dialog.getByLabel('EPay Key')).toHaveValue('')
+  await expect(dialog.getByLabel('每 USDT 对应人民币分')).toHaveValue('720')
+  await dialog.getByRole('button', { name: '关闭', exact: true }).click()
+  await openAdminPage(page, '网站设置')
+  const provider = page.locator('.ant-form-item').filter({ hasText: '加密货币收款渠道' }).first()
+  await expect(provider).toContainText('GMPay')
+  await page.getByLabel('加密货币收款渠道').click()
+  const options = page.locator('.ant-select-dropdown:visible')
+  const previous = (await (await page.request.get('/api/admin')).json()).settings
+  try {
+    await options.getByText('Stapleport Collect · BSC USDT', { exact: true }).click()
+    await expect(page.getByRole('button', { name: /保存设置/ })).not.toHaveClass(/ant-btn-loading/)
+    await page.getByRole('button', { name: /保存设置/ }).click()
+    await expect
+      .poll(async () => (await (await page.request.get('/api/admin')).json()).settings.cryptoProvider)
+      .toBe('stapleport')
+  } finally {
+    expect(
+      (
+        await page.request.post('/api/admin/settings', {
+          headers: { 'X-GetGPT-Request': '1', Origin: testOrigin },
+          data: previous,
+        })
+      ).ok(),
+    ).toBe(true)
+  }
+})

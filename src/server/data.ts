@@ -61,6 +61,7 @@ export function settingsData(value: Prisma.JsonValue): Settings {
       alipay: z.boolean(),
       wechat: z.boolean(),
       crypto: z.boolean(),
+      cryptoProvider: z.enum(['gmpay', 'stapleport']).optional(),
       fiatProvider: z.enum(['xorpay', 'epay_v1', 'epay_v2']),
       emailProvider: z.enum(['smtp', 'resend', 'sendflare']).default('resend'),
     })
@@ -82,6 +83,7 @@ export function publicSettingsView(settings: Settings): Omit<Settings, 'brandLog
     alipay: settings.alipay,
     wechat: settings.wechat,
     crypto: settings.crypto,
+    cryptoProvider: settings.cryptoProvider,
     fiatProvider: settings.fiatProvider,
     epayVersion: settings.epayVersion,
     emailProvider: settings.emailProvider,
@@ -177,7 +179,9 @@ export function adminOrderView(record: OrderRecord): AdminOrder {
   return {
     ...orderView(record),
     ipAddress: record.ipAddress,
-    provider: z.enum(['xorpay', 'gmpay', 'epay_v1', 'epay_v2', 'balance']).parse(record.provider),
+    provider: z
+      .enum(['xorpay', 'gmpay', 'stapleport', 'epay_v1', 'epay_v2', 'balance'])
+      .parse(record.provider),
     upstreamOrderId: record.upstreamOrderId,
     refundRecord: record.refundStatus
       ? {
@@ -196,7 +200,9 @@ export function paymentOrderView(record: OrderRecord): PaymentOrder & {
 } {
   return {
     ...orderView(record),
-    provider: z.enum(['xorpay', 'gmpay', 'epay_v1', 'epay_v2', 'balance']).parse(record.provider),
+    provider: z
+      .enum(['xorpay', 'gmpay', 'stapleport', 'epay_v1', 'epay_v2', 'balance'])
+      .parse(record.provider),
     integrationId: record.integrationId,
     paymentId: record.paymentId,
     paymentUrl: record.paymentUrl,

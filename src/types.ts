@@ -3,7 +3,7 @@ import type { TawkSettings } from './tawk'
 export type OrderStatus =
   'unpaid' | 'processing' | 'completed' | 'needs_session' | 'failed' | 'refunded' | 'cancelled'
 export type Channel = 'alipay' | 'wechat' | 'crypto' | 'balance'
-export type PaymentProvider = 'xorpay' | 'gmpay' | 'epay_v1' | 'epay_v2' | 'balance'
+export type PaymentProvider = 'xorpay' | 'gmpay' | 'stapleport' | 'epay_v1' | 'epay_v2' | 'balance'
 export interface OrderRefund {
   destination: 'wallet' | 'original'
   status: 'processing' | 'review' | 'completed'
@@ -279,6 +279,7 @@ export interface Settings {
   alipay: boolean
   wechat: boolean
   crypto: boolean
+  cryptoProvider?: 'gmpay' | 'stapleport'
   fiatProvider: 'xorpay' | 'epay_v1' | 'epay_v2'
   epayVersion?: 'epay_v1' | 'epay_v2'
   emailProvider: 'smtp' | 'resend' | 'sendflare'

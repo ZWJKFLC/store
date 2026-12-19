@@ -11,7 +11,7 @@ import {
 } from './signatures'
 import type { Order } from '../../types'
 
-export type Provider = 'xorpay' | 'gmpay' | 'epay_v1' | 'epay_v2'
+export type Provider = 'xorpay' | 'gmpay' | 'stapleport' | 'epay_v1' | 'epay_v2'
 export interface PaymentOrder extends Order {
   provider: Provider | 'balance'
   integrationId?: string | null
@@ -91,6 +91,18 @@ async function post(url: string, fields: Record<string, string>) {
   const body = await response.json()
   return typeof body === 'string' ? JSON.parse(body) : body
 }
+function usdtQuote(fen: number, rate: string) {
+  if (!Number.isSafeInteger(fen) || fen <= 0 || !/^[1-9][0-9]{0,5}$/.test(rate))
+    throw new ApiError(400, '无效的收款金额或汇率')
+  const divisor = BigInt(rate)
+  const cents = (BigInt(fen) * 100n + divisor - 1n) / divisor
+  return String(cents / 100n) + '.' + String(cents % 100n).padStart(2, '0')
+}
+
+function signedPost(url: string, fields: Record<string, string>, key: string) {
+  return post(url, { ...fields, sign: epayV1Signature(fields, key), sign_type: 'MD5' })
+}
+
 export async function createPayment(
   order: PaymentOrder,
   clientIP: string,
@@ -129,6 +141,36 @@ export async function createPayment(
     if (response.status !== 'ok' || !response.aoid || !response.info?.qr)
       throw new ApiError(502, '支付渠道未返回收款信息，请联系支持核对原订单')
     return { paymentId: String(response.aoid), paymentUrl: String(response.info.qr) }
+  }
+  if (order.provider === 'stapleport') {
+    const gateway = origin(config.url)
+    const response = await signedPost(
+      gateway + '/mapi.php',
+      {
+        pid: config.pid,
+        type: 'usdt',
+        out_trade_no: order.id,
+        name: order.id,
+        money: usdtQuote(order.externalAmount, config.fenPerUsdt),
+        param: config.id + '.' + order.externalAmount,
+        notify_url: appUrl + '/api/payments/notify/stapleport/collect',
+        clientip: clientIP || '0.0.0.0',
+      },
+      config.key,
+    )
+    const prefix = gateway + '/pay/'
+    const paymentUrl = response?.payurl
+    const paymentId = response?.trade_no
+    if (
+      response?.code !== 1 ||
+      typeof paymentId !== 'string' ||
+      !/^[a-f0-9]{32}$/.test(paymentId) ||
+      typeof paymentUrl !== 'string' ||
+      !paymentUrl.startsWith(prefix) ||
+      !/^[a-f0-9]{32}$/.test(paymentUrl.slice(prefix.length))
+    )
+      throw new ApiError(502, 'Stapleport 未返回有效收款信息，请联系支持核对原订单')
+    return { paymentId, paymentUrl }
   }
   if (order.provider === 'gmpay') {
     const fields: Record<string, string> = {
@@ -247,6 +289,26 @@ export function verifyReceipt(
     ? epayV2Verify(fields, config.publicKey)
     : safeEqual(epayV1Signature(fields, config.key), fields.sign || '')
   if (!valid) throw new ApiError(400, '签名无效')
+  if (provider === 'stapleport') {
+    const amount = Number(fields.param?.split('.')[1])
+    if (
+      fields.param !== config.id + '.' + amount ||
+      fields.type !== 'usdt' ||
+      fields.trade_status !== 'TRADE_SUCCESS' ||
+      fields.name !== fields.out_trade_no ||
+      !/^o_[a-f0-9]{30}$/.test(fields.out_trade_no) ||
+      !/^[a-f0-9]{32}$/.test(fields.trade_no) ||
+      fields.money !== usdtQuote(amount, config.fenPerUsdt)
+    )
+      throw new ApiError(400, 'Stapleport 付款信息不匹配')
+    return {
+      orderId: fields.out_trade_no,
+      transactionId: fields.trade_no,
+      amount,
+      paid: true,
+      channel: 'crypto',
+    }
+  }
   return {
     orderId: fields.out_trade_no,
     transactionId: fields.trade_no,
@@ -255,6 +317,37 @@ export function verifyReceipt(
     channel: fields.type === 'wxpay' ? 'wechat' : fields.type,
   }
 }
+export async function confirmStapleportReceipt(
+  fields: Record<string, string>,
+  config: Record<string, string>,
+) {
+  const order = await signedPost(
+    origin(config.url) + '/api.php',
+    {
+      act: 'order',
+      pid: config.pid,
+      trade_no: fields.trade_no,
+      out_trade_no: fields.out_trade_no,
+    },
+    config.key,
+  )
+  if (
+    order?.code !== 1 ||
+    order.status !== 1 ||
+    order.collect_status !== 'paid' ||
+    order.network !== 'bsc' ||
+    order.currency !== 'USDT' ||
+    order.type !== 'usdt' ||
+    order.pid !== Number(config.pid) ||
+    order.trade_no !== fields.trade_no ||
+    order.out_trade_no !== fields.out_trade_no ||
+    order.name !== fields.name ||
+    order.param !== fields.param ||
+    order.money !== fields.money
+  )
+    throw new ApiError(502, 'Stapleport 查单未确认付款')
+}
+
 export type GmpayVerdict = 'credited' | 'unreachable' | 'mismatch' | 'manual'
 export interface GmpayCheck {
   verdict: GmpayVerdict

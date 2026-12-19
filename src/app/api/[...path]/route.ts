@@ -403,6 +403,7 @@ async function handle(request: NextRequest, context: { params: Promise<{ path: s
             alipay: z.boolean(),
             wechat: z.boolean(),
             crypto: z.boolean(),
+            cryptoProvider: z.enum(['gmpay', 'stapleport']).optional(),
             fiatProvider: z.enum(['xorpay', 'epay', 'epay_v1', 'epay_v2']),
             emailProvider: z.enum(['smtp', 'resend', 'sendflare']),
             paymentLimits: z.object({

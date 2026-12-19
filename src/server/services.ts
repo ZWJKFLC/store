@@ -161,7 +161,7 @@ export async function newOrder(
     throw new ApiError(400, '不能用余额给余额充值')
   const provider =
     input.channel === 'crypto'
-      ? 'gmpay'
+      ? (conf.cryptoProvider ?? 'gmpay')
       : input.channel === 'balance'
         ? 'balance'
         : conf.fiatProvider

@@ -10,6 +10,7 @@ const providers = {
   epay_v1: '易支付 v1',
   epay_v2: '易支付 v2',
   gmpay: 'GMPay',
+  stapleport: 'Stapleport Collect',
   balance: '站内钱包',
 }
 

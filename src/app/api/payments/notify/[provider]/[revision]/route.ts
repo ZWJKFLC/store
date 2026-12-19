@@ -5,6 +5,7 @@ import { integration } from '../../../../../../server/integrations/config'
 import {
   verifyReceipt,
   confirmGmpayReceipt,
+  confirmStapleportReceipt,
   type Provider,
 } from '../../../../../../server/integrations/payments'
 import { recordPaymentAnomaly } from '../../../../../../server/risk'
@@ -27,6 +28,17 @@ async function handle(
     guard(request, true)
     if (demo) throw new ApiError(404, '演示环境不接收真实付款通知')
     const { provider, revision } = await context.params
+    if (provider === 'stapleport') {
+      if (request.method !== 'GET' || revision !== 'collect') throw new ApiError(400, '无效通知')
+      const fields = uniqueParams(request.nextUrl.searchParams)
+      const match = /^(cfg_[a-f0-9]{32})[.][1-9][0-9]{0,15}$/.exec(fields.param)
+      if (!match) throw new ApiError(400, '无效订单参数')
+      const config = await integration(provider, match[1])
+      const receipt = verifyReceipt(provider, fields, config)
+      await confirmStapleportReceipt(fields, config)
+      await acceptPayment(provider, config.id, receipt)
+      return new Response('success', { headers: { 'Cache-Control': 'no-store' } })
+    }
     if (!['xorpay', 'gmpay', 'epay_v1', 'epay_v2'].includes(provider))
       throw new ApiError(404, '未知渠道')
     if (request.method === 'GET' && !provider.startsWith('epay'))

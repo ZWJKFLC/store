@@ -19,6 +19,7 @@
 | 服务 | 必填配置 |
 | --- | --- |
 | XorPay | App ID、Secret |
+| Stapleport Collect | 商户自建专用 EPay 网关的 HTTPS 根地址、PID、Key、每 USDT 对应的人民币分 |
 | GMPay | 兼容当前查单与回调接口的网关 URL、PID、Secret |
 | 易支付 | 选择 v1 或 v2，填写商户与签名密钥 |
 | Resend / Sendflare | API Key、已验证发件地址 |
@@ -30,6 +31,12 @@
   - 买家可取消尚未发起渠道支付的待付订单，已抵扣余额退回钱包。
   - 付款或履约结果不明时，先核对支付流水与上游原单，不要重放履约或提前退款。
   - 确认失败的套餐订单由管理员在后台发起退款：XorPay 渠道款可选自动原路退回（结果不明时先对账），手动退款则登记金额和凭证。游客退回钱包须先验证邮箱认领订单。
+
+### 可选的 BSC USDT 收款
+
+1. 在独立域名部署 Stapleport Collect EPay 0.1.0 网关。按网关说明配置收款地址、独立数据库、PID 和专用随机密钥，设置 `EPAY_NETWORK=bsc`、`EPAY_NOTIFY_URL=https://商城域名/api/payments/notify/stapleport/collect`、`EPAY_RETURN_URL=https://商城域名/orders`。不要开启 GET 明文密钥查单。支付通知仅支持服务端 GET，反向代理需保留查询参数并避免记录完整签名链接。
+2. 在后台配置并启用 Stapleport Collect，再到付款方式选中该渠道并开启加密货币。默认仍使用 GMPay。商户手动维护汇率，独立于商品成本汇率。填 720 表示 1 USDT 折 720 分，抵扣余额后还需支付 721 分时向上取整到 1.01 USDT。变更汇率会保留历史配置。未结订单仍需要原网关、数据库及密钥。
+3. 买家须在有效期内按支付页指示付款并回商城查看订单。仅签名通知与商户网关查单均确认 BSC USDT 到账才入账。测试网 USDSP 不入账。超时或金额异常请人工对账，退款需人工处理。Coinbase Wallet 曾对相关域名发出风险提示，遇到钱包警告请暂停操作并核查。
 
 ## 优惠码、邀请与提现
 
