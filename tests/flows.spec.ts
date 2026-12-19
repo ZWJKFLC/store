@@ -330,19 +330,26 @@ test('EPay has one entry and selects protocol-specific fields inside configurati
     .filter({ has: page.getByRole('heading', { name: '易支付', exact: true }) })
   await card.getByRole('button').click()
   const dialog = page.getByRole('dialog', { name: '配置 易支付' })
-  await dialog.getByLabel('协议版本').click()
-  await page.getByText('v1（MD5）', { exact: true }).last().click()
+  async function selectProtocol(version: string) {
+    const protocol = dialog.getByLabel('协议版本')
+    await protocol.press('Enter')
+    const active = page.locator('.ant-select-dropdown:visible .ant-select-item-option-active')
+    await expect(active).toBeVisible()
+    if ((await active.textContent()) !== version) await protocol.press('ArrowDown')
+    await expect(active).toHaveText(version)
+    await protocol.press('Enter')
+    await expect(protocol).toHaveAttribute('aria-expanded', 'false')
+  }
+  await selectProtocol('v1（MD5）')
   await expect(dialog.getByLabel('商户密钥（MD5）')).toBeVisible()
   await expect(dialog.getByLabel('商户私钥（PEM）')).toHaveCount(0)
   await dialog.getByLabel('商户密钥（MD5）').fill('unsaved-test-value')
-  await dialog.getByLabel('协议版本').click()
-  await page.getByText('v2（RSA-SHA256）', { exact: true }).last().click()
+  await selectProtocol('v2（RSA-SHA256）')
   await expect(dialog.getByLabel('商户密钥（MD5）')).toHaveCount(0)
   await expect(dialog.getByLabel('商户私钥（PEM）')).toBeVisible()
   await expect(dialog.getByLabel('平台公钥（PEM）')).toBeVisible()
   await expect(dialog.getByLabel('商户私钥（PEM）')).toHaveValue('')
-  await dialog.getByLabel('协议版本').click()
-  await page.getByText('v1（MD5）', { exact: true }).last().click()
+  await selectProtocol('v1（MD5）')
   await expect(dialog.getByLabel('商户密钥（MD5）')).toHaveValue('')
   await dialog.getByRole('button', { name: '关闭', exact: true }).click()
   await openAdminPage(page, '网站设置')
@@ -351,13 +358,15 @@ test('EPay has one entry and selects protocol-specific fields inside configurati
   await expect(options.getByText('易支付', { exact: true })).toBeVisible()
   await expect(options.getByText(/易支付 v[12]/)).toHaveCount(0)
   const previous = (await (await page.request.get('/api/admin')).json()).settings
+  const expectedVersion =
+    previous.epayVersion ?? (previous.fiatProvider === 'epay_v2' ? 'epay_v2' : 'epay_v1')
   try {
     await options.getByText('易支付', { exact: true }).click()
     await expect(page.getByRole('button', { name: /保存设置/ })).not.toHaveClass(/ant-btn-loading/)
     await page.getByRole('button', { name: /保存设置/ }).click()
     await expect
       .poll(async () => (await (await page.request.get('/api/admin')).json()).settings.fiatProvider)
-      .toBe(previous.epayVersion)
+      .toBe(expectedVersion)
   } finally {
     expect(
       (
