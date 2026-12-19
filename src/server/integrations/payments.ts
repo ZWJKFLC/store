@@ -91,6 +91,11 @@ async function post(url: string, fields: Record<string, string>) {
   const body = await response.json()
   return typeof body === 'string' ? JSON.parse(body) : body
 }
+function stapleportType(config: Record<string, string>) {
+  if (config.network === undefined || config.network === 'bsc') return 'usdt'
+  if (config.network === 'sp-testnet') return 'usdsp'
+  throw new ApiError(400, '无效的收款网络')
+}
 function usdtQuote(fen: number, rate: string) {
   if (!Number.isSafeInteger(fen) || fen <= 0 || !/^[1-9][0-9]{0,5}$/.test(rate))
     throw new ApiError(400, '无效的收款金额或汇率')
@@ -148,7 +153,7 @@ export async function createPayment(
       gateway + '/mapi.php',
       {
         pid: config.pid,
-        type: 'usdt',
+        type: stapleportType(config),
         out_trade_no: order.id,
         name: order.id,
         money: usdtQuote(order.externalAmount, config.fenPerUsdt),
@@ -293,6 +298,7 @@ export function verifyReceipt(
     const amount = Number(fields.param?.split('.')[1])
     if (
       fields.param !== config.id + '.' + amount ||
+      stapleportType(config) !== 'usdt' ||
       fields.type !== 'usdt' ||
       fields.trade_status !== 'TRADE_SUCCESS' ||
       fields.name !== fields.out_trade_no ||
@@ -321,6 +327,7 @@ export async function confirmStapleportReceipt(
   fields: Record<string, string>,
   config: Record<string, string>,
 ) {
+  if (stapleportType(config) !== 'usdt') throw new ApiError(400, '测试订单不入账')
   const order = await signedPost(
     origin(config.url) + '/api.php',
     {

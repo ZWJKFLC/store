@@ -47,8 +47,8 @@ const verified = {
   collect_status: 'paid',
 }
 
-function callback(changes = {}, suffix = '') {
-  vi.mocked(integration).mockResolvedValue(config)
+function callback(changes = {}, suffix = '', revision = config) {
+  vi.mocked(integration).mockResolvedValue(revision)
   const fields = { ...paid, ...changes }
   const params = new URLSearchParams({
     sign: epayV1Signature(fields, config.key),
@@ -93,6 +93,28 @@ it('quotes only the unpaid CNY portion, rounding up to token cents and restricti
     sign: epayV1Signature(body, config.key),
   })
   await expect(create()).rejects.toThrow('收款信息')
+})
+
+it('signs native test orders and keeps even signed production callbacks from settling them', async () => {
+  const sandbox = { ...config, network: 'sp-testnet' }
+  const payurl = config.url + '/pay/' + 'd'.repeat(32)
+  const fetcher = vi.fn().mockResolvedValue(Response.json({ code: 1, trade_no: trade, payurl }))
+  vi.stubGlobal('fetch', fetcher)
+  const order = { provider: 'stapleport', id, amount: 721, externalAmount: 721 } as PaymentOrder
+  await createPayment(order, '', undefined, sandbox)
+  const body = Object.fromEntries(fetcher.mock.calls[0][1].body)
+  expect(body).toMatchObject({
+    type: 'usdsp',
+    money: '1.01',
+    sign: epayV1Signature(body, config.key),
+  })
+  await expect(
+    createPayment(order, '', undefined, { ...config, network: 'other' }),
+  ).rejects.toThrow('收款网络')
+  for (const type of ['usdt', 'usdsp'])
+    expect((await callback({ type }, '', sandbox)).ok).toBe(false)
+  expect(fetcher).toHaveBeenCalledTimes(1)
+  expect(acceptPayment).not.toHaveBeenCalled()
 })
 
 it('loads the original revision and queries both order IDs before passing CNY fen to settlement', async () => {

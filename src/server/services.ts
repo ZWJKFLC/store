@@ -303,10 +303,17 @@ export async function newOrder(
     const externalAmount = amount - balanceAmount
     if (externalAmount > 0 && input.channel !== 'balance' && !conf[input.channel])
       throw new ApiError(409, '此支付方式暂未开放')
-    const revision =
+    const paymentConfig =
       demo || externalAmount === 0 || provider === 'balance'
         ? null
-        : (await integration(provider, undefined, client)).id
+        : await integration(provider, undefined, client)
+    if (
+      provider === 'stapleport' &&
+      paymentConfig?.network === 'sp-testnet' &&
+      (balanceAmount || reservedCoupon)
+    )
+      throw new ApiError(409, '测试支付不能使用余额或优惠码')
+    const revision = paymentConfig?.id ?? null
     const limitError = paymentLimitError(conf, input.channel, externalAmount)
     if (limitError) throw new ApiError(409, limitError)
     const buyerKey = quoteRecord ? hash(`buyer:${quoteRecord.email.toLowerCase()}`) : null
