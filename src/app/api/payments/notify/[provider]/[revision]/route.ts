@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server'
 import { ApiError, demo } from '../../../../../../server/config'
 import { bodyText, failure, guard, parseFlatCallbackJSON } from '../../../../../../server/http'
 import { integration } from '../../../../../../server/integrations/config'
+import { checkStapleportCheckout } from '../../../../../../server/integrations/stapleport'
 import {
   verifyReceipt,
   confirmGmpayReceipt,
@@ -29,6 +30,19 @@ async function handle(
     if (demo) throw new ApiError(404, '演示环境不接收真实付款通知')
     const { provider, revision } = await context.params
     if (provider === 'stapleport') {
+      if (
+        revision === 'collect' &&
+        request.method === 'POST' &&
+        request.headers.get('x-collect-checkout') === '1' &&
+        !request.nextUrl.search &&
+        /^application\/x-www-form-urlencoded(?:;|$)/i.test(
+          request.headers.get('content-type') || '',
+        )
+      ) {
+        const fields = uniqueParams(new URLSearchParams(await bodyText(request, 2048)))
+        const verdict = await checkStapleportCheckout(fields)
+        return new Response(verdict, { headers: { 'Cache-Control': 'no-store' } })
+      }
       if (request.method !== 'GET' || revision !== 'collect') throw new ApiError(400, '无效通知')
       const fields = uniqueParams(request.nextUrl.searchParams)
       const match = /^(cfg_[a-f0-9]{32})[.][1-9][0-9]{0,15}$/.exec(fields.param)

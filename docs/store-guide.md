@@ -34,9 +34,10 @@
 
 ### 可选的 BSC USDT 收款
 
-1. 在独立域名部署 Stapleport Collect EPay 0.1.0 网关。按网关说明配置收款地址、独立数据库、PID 和专用随机密钥，设置 `EPAY_NETWORK=bsc`、`EPAY_NOTIFY_URL=https://商城域名/api/payments/notify/stapleport/collect`、`EPAY_RETURN_URL=https://商城域名/orders`。不要开启 GET 明文密钥查单。支付通知仅支持服务端 GET，反向代理需保留查询参数并避免记录完整签名链接。
+1. 在独立域名部署 Stapleport Collect EPay 0.1.1 网关。按网关说明配置收款地址、独立数据库、PID 和专用随机密钥，设置 `EPAY_NETWORK=bsc`、`EPAY_NOTIFY_URL=https://商城域名/api/payments/notify/stapleport/collect`、`EPAY_RETURN_URL=https://商城域名/orders`。将 `EPAY_CHECKOUT_URL` 也设为上述完整通知地址。反向代理需同时放行签名预检 POST（保留 `X-Collect-Checkout` 请求头与表单）和支付通知 GET（保留查询参数）。不要记录完整签名链接或开启 GET 明文密钥查单。
 2. 在后台配置并启用 Stapleport Collect，再到付款方式选中该渠道并开启加密货币。默认仍使用 GMPay。商户手动维护汇率，独立于商品成本汇率。填 720 表示 1 USDT 折 720 分，抵扣余额后还需支付 721 分时向上取整到 1.01 USDT。变更汇率会保留历史配置。未结订单仍需要原网关、数据库及密钥。
 3. 买家须在有效期内按支付页指示付款并回商城查看订单。仅签名通知与商户网关查单均确认 BSC USDT 到账才入账。测试网 USDSP 不入账。超时或金额异常请人工对账，退款需人工处理。Coinbase Wallet 曾对相关域名发出风险提示，遇到钱包警告请暂停操作并核查。
+4. 升级时先更新商城，再启用网关预检。预检只确认订单还能付款，不入账。若本地配置校验失败，或网关明确拒绝首次建单，商城会取消订单、退回抵扣的余额并释放优惠码。若遇到超时、重复单或响应异常，商城会保留原订单和占用，避免重复收款或退款。请用原订单号核对网关和链上记录，确认前不要重新付款或手动退回余额。历史订单不会自动取消。
 
 在独立测试商城将收款网络设为 Stapleport Testnet（78756），使用独立密钥、数据库与 EPAY_NETWORK=sp-testnet 的[交互网关](https://github.com/ZWJKFLC/collect-checkout/tree/main/checkout)。商城仅以人民币计价，测试按同一分值规则折为 USDSP，不使用欧元汇率。请勿使用余额或优惠码。收银台可连接钱包、添加网络、扫码、复制地址和查看链上确认，测试时可输入地址领币或免钱包自动支付。测试到账仅显示在收银台，商城订单仍待付款直至超时。旧配置默认正式网络。切换环境时同时更换网关地址与密钥。
 
