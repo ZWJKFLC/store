@@ -9,7 +9,13 @@ import {
   safeEqual,
   xorpaySignature,
 } from './signatures'
-import { readStapleportCheckout, StapleportRejected, stapleportType, usdtQuote } from './stapleport'
+import {
+  readStapleportCheckout,
+  stapleportDeadline,
+  StapleportRejected,
+  stapleportType,
+  usdtQuote,
+} from './stapleport'
 import type { Order } from '../../types'
 
 export type Provider = 'xorpay' | 'gmpay' | 'stapleport' | 'epay_v1' | 'epay_v2'
@@ -27,6 +33,7 @@ export interface Receipt {
   amount: number
   paid: boolean
   channel?: string
+  collectUntil?: number
 }
 const xorpayMaxExpirySeconds = 1800
 const origin = (value: string) => {
@@ -111,7 +118,8 @@ async function createStapleportPayment(
     const config =
       resolvedConfig ?? (await integration('stapleport', order.integrationId ?? undefined))
     gateway = origin(config.url)
-    if (deadline && !(deadline.getTime() - Date.now() >= 1000))
+    const until = deadline && stapleportDeadline(deadline).getTime()
+    if (until !== undefined && !(until - Date.now() >= 1000))
       throw new ApiError(409, '报价已过期或即将过期，请勿付款并重新询价')
     fields = {
       pid: config.pid,
@@ -124,6 +132,7 @@ async function createStapleportPayment(
       clientip: clientIP || '0.0.0.0',
       sign_type: 'MD5',
     }
+    if (until !== undefined) fields.collect_until = String(until / 1000)
     fields.sign = epayV1Signature(fields, config.key)
   } catch (error) {
     if (error instanceof ApiError) throw new StapleportRejected(error.status, error.message)
@@ -349,9 +358,12 @@ export async function confirmStapleportReceipt(
     order.out_trade_no !== fields.out_trade_no ||
     order.name !== fields.name ||
     order.param !== fields.param ||
-    order.money !== fields.money
+    order.money !== fields.money ||
+    (order.collect_until !== undefined &&
+      (!Number.isSafeInteger(order.collect_until) || order.collect_until <= 0))
   )
     throw new ApiError(502, 'Stapleport 查单未确认付款')
+  return order.collect_until as number | undefined
 }
 
 export type GmpayVerdict = 'credited' | 'unreachable' | 'mismatch' | 'manual'

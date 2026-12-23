@@ -2,7 +2,7 @@ import Link from 'next/link'
 import { pageMetadata } from '../../../seo'
 import { refundSummary } from '../../../product-copy'
 import { Support } from '../../../components/Support'
-import { publicSupport } from '../../../server/site-settings'
+import { paymentHelpMode } from '../../../server/site-settings'
 
 export const generateMetadata = () =>
   pageMetadata(
@@ -11,7 +11,7 @@ export const generateMetadata = () =>
     '/help/payment',
   )
 export default async function PaymentHelp() {
-  const support = await publicSupport()
+  const mode = await paymentHelpMode()
   return (
     <main className="container prose-page">
       <h1>ChatGPT 充值未到账：付款、查单与退款说明</h1>
@@ -43,13 +43,31 @@ export default async function PaymentHelp() {
       <p>
         尚未发起渠道支付的订单可在订单页申请取消，已抵扣余额会退回钱包。已发起支付或付款结果尚未确认时，需要先核对状态，不能直接取消。
       </p>
-      {support.cryptoEnabled && (
+      {mode === 'unavailable' && <p>加密货币收款暂不可用。请勿转账，已付款请联系支持核对原单。</p>}
+      {mode === 'sp-testnet' && (
         <>
-          <h2>用加密货币（USDT 等）付款</h2>
+          <h2>Stapleport 测试付款</h2>
           <p>
-            加密货币由第三方网关收款，收银台会让你自行选择链和币种。选择后才会生成收款地址；
-            如果只看到“待付款”而没有地址，说明还没有选链，此时并未产生任何付款。
+            <strong>仅限 Stapleport Testnet（链 ID 78756）的测试币 USDSP。</strong>
+            测试不会为商城订单入账或开通服务。请勿发送 USDT、使用余额或优惠码。
           </p>
+        </>
+      )}
+      {(mode === 'bsc' || mode === 'gmpay') && (
+        <>
+          <h2>{mode === 'bsc' ? '使用 BSC USDT 付款' : '用加密货币（USDT 等）付款'}</h2>
+          {mode === 'bsc' ? (
+            <p>
+              Stapleport Collect 仅支持 BNB Smart Chain（BSC，链 ID 56）上的 BEP-20 USDT。
+              收银台已固定网络和币种。请按原订单的付款期限、地址和金额转账一次。
+              已转账或报价已过期时请勿再次付款，先联系支持核对。
+            </p>
+          ) : (
+            <p>
+              加密货币由第三方网关收款，收银台会让你自行选择链和币种。选择后才会生成收款地址；
+              如果只看到“待付款”而没有地址，说明还没有选链，此时并未产生任何付款。
+            </p>
+          )}
           <p>
             转账金额以链上实际到账数量为准。到账后订单状态才会更新，链上确认时间可能从几分钟到几十分钟不等。
             如长时间未更新，请提供交易哈希（txid），本站据此核对。

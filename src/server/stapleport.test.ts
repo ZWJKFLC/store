@@ -84,6 +84,7 @@ it('quotes only the unpaid CNY portion, rounding up to token cents and restricti
   const [url, options] = fetcher.mock.calls[0]
   expect(url).toBe(config.url + '/mapi.php')
   const body = Object.fromEntries(options.body)
+  expect(body).not.toHaveProperty('collect_until')
   expect(body).toMatchObject({
     type: 'usdt',
     money: '1.01',
@@ -170,6 +171,9 @@ it('does not acknowledge or credit on conflicting or unavailable gateway evidenc
     { trade_no: 'other' },
     { out_trade_no: 'other' },
     { param: '' },
+    { collect_until: '1' },
+    { collect_until: 0 },
+    { collect_until: 1.5 },
     null,
   ]) {
     vi.stubGlobal(

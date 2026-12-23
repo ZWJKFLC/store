@@ -49,7 +49,8 @@ async function handle(
       if (!match) throw new ApiError(400, '无效订单参数')
       const config = await integration(provider, match[1])
       const receipt = verifyReceipt(provider, fields, config)
-      await confirmStapleportReceipt(fields, config)
+      const until = await confirmStapleportReceipt(fields, config)
+      if (until !== undefined) receipt.collectUntil = until
       await acceptPayment(provider, config.id, receipt)
       return new Response('success', { headers: { 'Cache-Control': 'no-store' } })
     }

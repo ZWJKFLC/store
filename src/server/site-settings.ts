@@ -1,6 +1,6 @@
 import { cache } from 'react'
 import { db } from './db'
-import { settingsData } from './data'
+import { settingsData, stringRecord } from './data'
 import { tawkEmbedSrc } from '../tawk'
 import { defaultBrandName, type SiteBrand } from '../branding'
 import { brandLogoUrl } from './brand-logo'
@@ -24,8 +24,19 @@ export const publicSupport = cache(async () => {
     supportEmail: settings?.supportEmail ?? '',
     sessionGuideUrl: settings?.sessionGuideUrl,
     tawkSrc: tawkEmbedSrc(settings?.tawk),
-    // Same row as the rest of the support settings: no extra query. Drives the
-    // crypto section on /help/payment so deployments without it stay silent.
     cryptoEnabled: settings?.crypto === true,
   }
 })
+
+export async function paymentHelpMode() {
+  const settings = await readSiteSettings()
+  if (!settings?.crypto) return
+  if (settings.cryptoProvider !== 'stapleport') return 'gmpay'
+  const current = await db.integration.findFirst({
+    where: { provider: 'stapleport', active: true, enabled: true },
+    select: { public: true },
+  })
+  if (!current) return 'unavailable'
+  const network = stringRecord(current.public).network ?? 'bsc'
+  return network === 'bsc' || network === 'sp-testnet' ? network : 'unavailable'
+}

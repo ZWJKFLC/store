@@ -1,5 +1,7 @@
 import { ApiError } from '../config'
-import { db } from '../db'
+import { db, type DbClient } from '../db'
+import { lockRow } from '../database-sql'
+import { recordPaymentAnomaly } from '../risk'
 import { integration } from './config'
 import { misebakoOrigin } from './misebako'
 import { epayV1Signature, safeEqual } from './signatures'
@@ -26,7 +28,49 @@ const inputErrors = new Set([
   'Expected token payment type usdt',
   'Expected token payment type usdsp',
   'Invalid token amount',
+  'Payment deadline passed before reservation',
 ])
+
+export function stapleportDeadline(expiry: Date) {
+  return new Date(Math.floor(expiry.getTime() / 1000) * 1000)
+}
+
+export async function reviewStapleportQuote(
+  client: DbClient,
+  orderId: string,
+  quoteId: string | null,
+  tradeId: string,
+  collectUntil?: number,
+) {
+  await lockRow(client, 'quotes', quoteId)
+  const quote = quoteId
+    ? await client.quote.findUnique({
+        where: { id: quoteId },
+        select: { expiresAt: true, upstreamOrigin: true, upstreamQuoteId: true },
+      })
+    : null
+  const expiry = quote ? stapleportDeadline(quote.expiresAt).getTime() : 0
+  const deadline = Math.min(expiry, collectUntil === undefined ? Infinity : collectUntil * 1000)
+  if (quote?.upstreamQuoteId && quote.upstreamOrigin === misebakoOrigin() && Date.now() < deadline)
+    return false
+  await client.order.update({
+    where: { id: orderId },
+    data: {
+      paymentId: tradeId,
+      paymentUrl: null,
+      status: 'failed',
+      fulfillmentStatus: 'quote_expired',
+      failureReason: 'quote_expired',
+    },
+  })
+  await recordPaymentAnomaly(
+    'stapleport_quote_review',
+    { provider: 'stapleport', tradeId, orderId, quoteId, deadline, collectUntil },
+    orderId,
+    client,
+  )
+  return true
+}
 
 export async function readStapleportCheckout(response: Response, gateway: string) {
   const body = await response.json().catch(() => null)
@@ -88,7 +132,7 @@ export async function checkStapleportCheckout(fields: Record<string, string>) {
     (order.quoteId &&
       (!order.quote?.upstreamQuoteId ||
         order.quote.upstreamOrigin !== misebakoOrigin() ||
-        order.quote.expiresAt.getTime() <= Date.now()))
+        stapleportDeadline(order.quote.expiresAt).getTime() <= Date.now()))
   )
     return 'blocked'
   return 'payable'
